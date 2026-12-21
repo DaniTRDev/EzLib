@@ -35,6 +35,16 @@ cmake --build build-tests
 .\build-tests\EzLogger\tests\EzLogger_ConcurrencyTest.exe
 ```
 
+To also run `EzCMK`'s internal self-tests:
+
+```powershell
+cmake -B build-tests -G Ninja -DEZCMK_INTERNAL_TESTING=ON
+cmake --build build-tests
+ctest --test-dir build-tests -R "EzCMK_" --output-on-failure
+```
+
+When integrating `EzLib` into another CMake project, you can link against either `EzLogger` or the namespaced alias `EzLib::EzLogger`.
+
 ## Integrating into Another CMake Project
 
 ### Option 1: `add_subdirectory`

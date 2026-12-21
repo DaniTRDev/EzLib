@@ -13,9 +13,8 @@ description: >-
 Active and in-development modules live at the repository root:
 
 - `Common/` — Shared header (`EzLibCommon.h`), platform macros, `OsDependant` helpers.
-- `EzCMK/` — CMake helper scripts (`Bootstrapper.cmake`, `Library.cmake`, `Executable.cmake`, `Testing.cmake`, `Vendor.cmake`, `TargetProjectCreator.cmake`).
+- `EzCMK/` — CMake helper scripts (`Bootstrapper.cmake`, `Options.cmake`, `Library.cmake`, `Executable.cmake`, `Testing.cmake`, `Vendor.cmake`, `TargetProjectCreator.cmake`, `Install.cmake`).
 - `EzLogger/` — Logging library (active).
-- `EzLayoutEngine/` — 2D layout library (WIP, commented out in root `CMakeLists.txt`).
 
 Every C++ module follows this directory layout:
 
@@ -51,16 +50,10 @@ Every C++ module follows this directory layout:
 - Root `CMakeLists.txt` bootstraps `EzCMK` with:
   ```cmake
   add_subdirectory(EzCMK)
-  EzCMK_Bootstrap()
+  EzCMK_Bootstrap(NAMESPACE EzLib CXX_STANDARD 23)
   ```
-- Define libraries using `EzCMK_ConfigureLib`:
-  ```cmake
-  EzCMK_ConfigureLib(NAME "<Module>"
-          FILE_LIST ${<MODULE>_FILE_LIST}
-          INCLUDED_DIRS "${EZLIB_COMMON_PATH}" "include"
-          PRECOMPILED_HEADER ${EZLIB_COMMON_PATH}/EzLibCommon.h
-  )
-  ```
+- Define libraries using `EzCMK_ConfigureLib` (supports `STATIC`, `SHARED`, `OBJECT`, `INTERFACE`, visibility-scoped args, `PROFILES`, `WARNING_LEVEL`, `SANITIZERS`, `ENABLE_IPO`) or `EzCMK_AddInterfaceLib` for header-only libraries.
+- Define reusable build configurations with `EzCMK_DefineProfile`.
 - List both `.cpp` and `.h` files explicitly in `FILE_LIST`. Do not use `file(GLOB ...)`.
 - Define executables with `EzCMK_AddExecutable`, external dependencies with `EzCMK_AddVendor`, and tests with `EzCMK_AddTest` inside `<Module>/tests/CMakeLists.txt`.
 

@@ -9,7 +9,7 @@ option(EZLIB_BUILD_STATIC "Build EzLib and its components as STATIC libraries" O
 
 # Bootstrap at the beginning.
 add_subdirectory(EzCMK)
-EzCMK_Bootstrap()
+EzCMK_Bootstrap(NAMESPACE EzLib CXX_STANDARD 23)
 
 if (EZLIB_BUILD_TESTS)
     EzCMK_EnableTestsForProject(EzLib)
@@ -22,4 +22,3 @@ else ()
 endif ()
 
 add_subdirectory("EzLogger")
-#add_subdirectory("EzLayoutEngine")

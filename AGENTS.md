@@ -9,9 +9,8 @@ EzLib is a modular C++23 library suite built on a custom CMake abstraction layer
 | `Common/` | Shared precompiled header (`EzLibCommon.h`), OS detection macros, and `OsDependant` utilities |
 | `EzCMK/` | CMake helper API for targets, libraries, executables, tests, and `FetchContent` vendors |
 | `EzLogger/` | Formatted (`std::format`), ANSI-colorized sync/async logging library (active) |
-| `EzLayoutEngine/` | 2D UI layout, clipping, and divider library (in development, currently commented out in root `CMakeLists.txt`) |
 
-`EzUIEngine` has been discontinued and removed. Do not reintroduce references to it.
+`EzUIEngine` and `EzLayoutEngine` have been discontinued and removed. Do not reintroduce references to them.
 
 ## Mandatory Workflow Rules
 

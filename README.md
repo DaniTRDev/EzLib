@@ -1,14 +1,13 @@
 # EzLib
 
-EzLib is a modular **C++23** library suite paired with a custom CMake abstraction layer (`EzCMK`).
+EzLib is a modular **C++23** library suite paired with a customizable CMake abstraction layer (`EzCMK`).
 
 ## Modules
 
 | Module | Status | Description | Documentation |
 | :--- | :--- | :--- | :--- |
-| **EzCMK** | Active | CMake helper API for targets, libraries, executables, tests, and `FetchContent` vendors | [docs/ezcmk.md](docs/ezcmk.md) · [Information.md](EzCMK/Information.md) |
+| **EzCMK** | Active | Customizable CMake helper API with project defaults, reusable profiles, visibility-scoped target options, warnings/sanitizers/IPO, header-only libs, flexible vendors, CTest properties, and package install/export | [docs/ezcmk.md](docs/ezcmk.md) · [Information.md](EzCMK/Information.md) |
 | **EzLogger** | Active | Formatted (`std::format`), ANSI-colorized sync/async logger with console, file, signal, and Windows exception sinks | [docs/ezlogger.md](docs/ezlogger.md) · [Information.md](EzLogger/Information.md) |
-| **EzLayoutEngine** | In development | 2D UI layout, clipping, and horizontal/vertical/grid dividers (currently commented out in root `CMakeLists.txt`) | [docs/ezlayoutengine.md](docs/ezlayoutengine.md) · [Information.md](EzLayoutEngine/Information.md) |
 | **Common** | Active | Shared precompiled header (`Common/EzLibCommon.h`), OS detection macros, and `OsDependant` utilities | [docs/common.md](docs/common.md) |
 
 ## Requirements
@@ -60,9 +59,8 @@ int main()
 ## Documentation Index
 
 - [Getting Started](docs/getting-started.md) — Prerequisites, building, CMake options, and integration
-- [EzCMK Reference](docs/ezcmk.md) — CMake helper API
+- [EzCMK Reference](docs/ezcmk.md) — Customizable CMake abstraction layer
 - [EzLogger Guide](docs/ezlogger.md) — Sync/async logging, formatting, colors, sinks, and buffers
-- [EzLayoutEngine Guide](docs/ezlayoutengine.md) — `Vec2`, `Clipper`, `BasicLayout`, and dividers
 - [Common Header](docs/common.md) — `EzLibCommon.h`, platform macros, and `OsDependant`
 
 ## Contributing

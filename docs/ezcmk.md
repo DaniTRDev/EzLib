@@ -1,95 +1,139 @@
 # EzCMK Reference
 
-`EzCMK` is a lightweight CMake abstraction layer that provides a uniform API for defining libraries, executables, tests, targets, and `FetchContent` vendor dependencies.
+`EzCMK` is a customizable CMake abstraction layer providing a uniform API for project defaults, reusable build profiles, libraries (static, shared, object, header-only), executables, vendors, CTest tests, and install/export rules.
 
 - **Minimum CMake version:** `3.29`
 - **Internal docs:** [EzCMK/Information.md](../EzCMK/Information.md)
 
-## Bootstrapping
-
-Include `EzCMK` at the top of your root `CMakeLists.txt` and call `EzCMK_Bootstrap()`:
+## Bootstrapping & Project Options (`Bootstrapper.cmake`)
 
 ```cmake
 add_subdirectory(EzCMK)
-EzCMK_Bootstrap()
+EzCMK_Bootstrap(
+    NAMESPACE EzLib
+    CXX_STANDARD 23
+    CXX_EXTENSIONS OFF
+    LIBRARY_TYPE STATIC
+    WARNING_LEVEL STRICT
+    WARNINGS_AS_ERRORS OFF
+    PIC ON
+    ENABLE_IPO OFF
+    OUTPUT_DIR "${CMAKE_BINARY_DIR}/out"
+    ENABLE_TESTS OFF
+)
 ```
 
-`EzCMK_Bootstrap()` (`Bootstrapper.cmake`) captures `${PROJECT_NAME}` into `EZCMK_CALLER_PROJECT_NAME` in parent scope so subsequent `EzCMK` calls are scoped to your project.
+Calling `EzCMK_Bootstrap()` with no arguments remains fully supported.
 
-## Library Functions (`Library.cmake`)
+`EzCMK_Bootstrap` also detects and exports platform/compiler flags as both global properties and parent-scope variables:
+`EZCMK_PLATFORM_WINDOWS`, `EZCMK_PLATFORM_LINUX`, `EZCMK_PLATFORM_MACOS`, `EZCMK_COMPILER_MSVC`, `EZCMK_COMPILER_GCC`, `EZCMK_COMPILER_CLANG`.
 
-### `EzCMK_GetLibraryTargetName(NAME OUT_VAR)`
-Returns the alias target name `EzCMK_${NAME}_Library` in `OUT_VAR`.
+Helpers:
+- `EzCMK_SetProjectOption(KEY <k> VALUE <v> [PROJECT <name>])`
+- `EzCMK_GetProjectOption(KEY <k> OUT_VAR <var> [PROJECT <name>] [DEFAULT <d>])`
+- `EzCMK_SetNamespace(VALUE [PROJECT <name>])` / `EzCMK_GetNamespace(OUT_VAR <var> [PROJECT <name>])`
+- `EzCMK_SetOutputDirectories([BIN_DIR <d>] [LIB_DIR <d>] [ARCHIVE_DIR <d>] [PROJECT <name>])`
 
-### `EzCMK_SetLibraryBuildType(VALUE)`
-Sets the default library build type (`STATIC` or `SHARED`) for the bootstrapped project.
+## Profiles, Warnings, Sanitizers & IPO (`Options.cmake`)
 
-### `EzCMK_GetLibraryBuildType(OUT_VAR <var> [FORCE_VALUE <type>])`
-Returns the configured project build type in `OUT_VAR`, or `FORCE_VALUE` if specified and non-empty.
+### Reusable Named Profiles
+```cmake
+EzCMK_DefineProfile(
+    NAME StrictDev
+    CXX_STANDARD 23
+    WARNING_LEVEL STRICT
+    WARNINGS_AS_ERRORS OFF
+    SANITIZERS address undefined
+    DEFINITIONS "MY_DEV=1"
+    COMPILE_OPTIONS "-fno-omit-frame-pointer"
+)
 
-### `EzCMK_ConfigureLib(...)`
-Creates a library target, adds an alias `EzCMK_<NAME>_Library`, sets `OUTPUT_NAME`, and configures public properties.
+EzCMK_ApplyProfile(TARGET MyLib PROFILE StrictDev [VISIBILITY PRIVATE|PUBLIC|INTERFACE])
+```
 
-- `NAME` — Library target name.
-- `FILE_LIST` — Explicit list of source and header files.
-- `LINKED_LIBRARIES` — Publicly linked dependencies.
-- `INCLUDED_DIRS` — Public include directories.
-- `DEFINITIONS` — Public compile definitions.
-- `PRECOMPILED_HEADER` — Public precompiled header path.
-- `BUILD_TYPE` — Optional override (`STATIC` or `SHARED`).
-- `FORCE_CREATION` — Optional boolean; calls `EzCMK_CreateTarget` if truthy.
+### Portable Helpers
+- `EzCMK_ApplyWarnings(TARGET <t> [LEVEL NONE|DEFAULT|STRICT|PEDANTIC] [AS_ERRORS ON|OFF] [VISIBILITY ...])`
+- `EzCMK_ApplySanitizers(TARGET <t> [ADDRESS] [UNDEFINED] [THREAD] [LEAK] [LIST <...>] [VISIBILITY ...])`
+- `EzCMK_ApplyIPO(TARGET <t> [ENABLE ON|OFF])` — checks `CheckIPOSupported` once per configure.
 
-### `EzCMK_LibCompileOption(NAME OPTION_NAME CONTENT)`
-Applies a config-specific compile option (`$<$<CONFIG:${OPTION_NAME}>:${CONTENT}>`).
+### Precedence Order
+In `EzCMK_ConfigureTarget` (used by libraries and executables):
+1. Project defaults from `EzCMK_Bootstrap(...)`
+2. Named `PROFILES` (applied in order)
+3. Explicit per-target arguments
 
-## Executable Functions (`Executable.cmake`)
+### Common Target Arguments
+- **Visibility-scoped lists:** `PUBLIC_LINKED_LIBRARIES`, `PRIVATE_LINKED_LIBRARIES`, `INTERFACE_LINKED_LIBRARIES`, `PUBLIC_INCLUDED_DIRS`, `PRIVATE_INCLUDED_DIRS`, `INTERFACE_INCLUDED_DIRS`, `SYSTEM_INCLUDED_DIRS`, `PUBLIC_DEFINITIONS`, `PRIVATE_DEFINITIONS`, `INTERFACE_DEFINITIONS`, `PUBLIC_COMPILE_OPTIONS`, `PRIVATE_COMPILE_OPTIONS`, `INTERFACE_COMPILE_OPTIONS`, `PUBLIC_LINK_OPTIONS`, `PRIVATE_LINK_OPTIONS`, `INTERFACE_LINK_OPTIONS`, `PUBLIC_COMPILE_FEATURES`, `PRIVATE_COMPILE_FEATURES`, `INTERFACE_COMPILE_FEATURES`.
+- **Legacy shorthand:** `LINKED_LIBRARIES`, `INCLUDED_DIRS`, `DEFINITIONS`, `COMPILE_FEATURES` (default `PUBLIC`, or `INTERFACE` for interface libs); `COMPILE_OPTIONS`, `LINK_OPTIONS` (default `PRIVATE`, or `INTERFACE`).
+- **Other:** `PROFILES`, `CXX_STANDARD`, `CXX_EXTENSIONS`, `PIC`, `WARNING_LEVEL`, `WARNINGS_AS_ERRORS`, `SANITIZERS`, `ENABLE_IPO`, `PRECOMPILED_HEADER`, `PCH_VISIBILITY`, `REUSE_PCH_FROM`, `OUTPUT_NAME`, `FOLDER`, `PROPERTIES`.
 
-### `EzCMK_GetExecutableTargetName(NAME OUT_VAR)`
-Returns the alias target name `EzCMK_${NAME}_Executable` in `OUT_VAR`.
+## Libraries (`Library.cmake`)
 
-### `EzCMK_AddExecutable(...)`
-Creates an executable target with alias `EzCMK_<NAME>_Executable` and supports `NAME`, `FILE_LIST`, `LINKED_LIBRARIES`, `INCLUDED_DIRS`, `DEFINITIONS`, and `PRECOMPILED_HEADER`.
+- `EzCMK_GetLibraryTargetName(NAME OUT_VAR)` — returns `EzCMK_<NAME>_Library`.
+- `EzCMK_SetLibraryBuildType(VALUE [PROJECT <name>])`
+- `EzCMK_GetLibraryBuildType(OUT_VAR <var> [FORCE_VALUE <val>] [PROJECT <name>])`
+- `EzCMK_ConfigureLib(NAME <n> [BUILD_TYPE STATIC|SHARED|OBJECT|INTERFACE] [FORCE_CREATION ON|OFF] [NAMESPACE <ns>] [ALIAS <alias>] [FILE_LIST <...>] [common target args...])`
+  - Registers `EzCMK_<NAME>_Library` alias, `<NAMESPACE>::<NAME>` alias (if namespace configured), and optional custom `ALIAS`.
+  - Automatically sets `WINDOWS_EXPORT_ALL_SYMBOLS ON` for `SHARED` libraries on Windows.
+- `EzCMK_AddInterfaceLib(NAME <n> ...)` — convenience wrapper with `BUILD_TYPE INTERFACE`.
+- `EzCMK_LibCompileOption(NAME OPTION_NAME CONTENT [VISIBILITY])` — `OPTION_NAME` can be a config name or `"ALL"`.
 
-### `EzCMK_ExecutableCompileOption(NAME OPTION_NAME CONTENT)`
-Applies a config-specific compile option to an executable target.
+## Executables (`Executable.cmake`)
 
-## Testing Functions (`Testing.cmake`)
+- `EzCMK_GetExecutableTargetName(NAME OUT_VAR)` — returns `EzCMK_<NAME>_Executable`.
+- `EzCMK_AddExecutable(NAME <n> [WIN32] [MACOSX_BUNDLE] [EXCLUDE_FROM_ALL] [FORCE_CREATION ON|OFF] [NAMESPACE <ns>] [ALIAS <alias>] [FILE_LIST <...>] [common target args...])`
+- `EzCMK_ExecutableCompileOption(NAME OPTION_NAME CONTENT [VISIBILITY])` — `OPTION_NAME` can be a config name or `"ALL"`.
 
-- `EzCMK_AreTestsEnabledForTarget(TARGET_NAME OUT_VAR)` — Checks project-level, target-level, and global `EZCMK_TESTING` flags.
-- `EzCMK_EnableTestsForProject(PROJECT_NAME)` — Enables tests for the named project.
-- `EzCMK_EnableTestsForCurrentProject()` — Enables tests for `EZCMK_CALLER_PROJECT_NAME`.
-- `EzCMK_EnableTestsForTarget(TARGET_NAME)` — Enables tests for a single target.
-- `EzCMK_AddTest(TESTED_TARGET <t> TEST_NAME <n> TEST_FILES <files...> [TEST_LIBRARIES <libs...>])` — Creates executable `<TESTED_TARGET>_<TEST_NAME>` linked against `TESTED_TARGET` (automatically included) and `TEST_LIBRARIES`, and registers it with `add_test`.
+## Testing (`Testing.cmake`)
 
-## Vendor Functions (`Vendor.cmake`)
+- `EzCMK_EnableTestsForProject(PROJECT_NAME)` / `EzCMK_EnableTestsForCurrentProject()`
+- `EzCMK_EnableTestsForTarget(TARGET_NAME)` / `EzCMK_DisableTestsForTarget(TARGET_NAME)`
+- `EzCMK_AreTestsEnabledForTarget(TARGET_NAME OUT_VAR)` — precedence: explicit disable → explicit target enable → project enable → global `EZCMK_TESTING`.
+- `EzCMK_AddTest([TESTED_TARGET <t>] TEST_NAME <n> TEST_FILES <...> [TEST_LIBRARIES <...>] [ARGS <...>] [WORKING_DIRECTORY <d>] [LABELS <...>] [TIMEOUT <s>] [ENVIRONMENT <...>] [WILL_FAIL] [PASS_REGEX <re>] [FAIL_REGEX <re>] [PROPERTIES <...>])`
 
-### `EzCMK_AddVendor(LIB_GIT_REPO LIB_GIT_TAG TARGET_NAME)`
-Wraps `FetchContent_Declare` and `FetchContent_MakeAvailable`, exporting `${TARGET_NAME}_SOURCE_DIR` to parent scope.
+## Vendors (`Vendor.cmake`)
+
+- **Legacy positional mode:** `EzCMK_AddVendor(<GIT_REPO> <GIT_TAG> <TARGET_NAME>)`
+- **Keyword mode:**
+  ```cmake
+  EzCMK_AddVendor(
+      NAME MyDep
+      FIND_PACKAGE MyDep
+      FIND_PACKAGE_VERSION 1.0
+      GIT_REPOSITORY https://github.com/org/mydep.git
+      GIT_TAG v1.0.0
+      GIT_SHALLOW ON
+      CACHE_VARS "MYDEP_BUILD_TESTS=OFF"
+      SYSTEM
+      EXCLUDE_FROM_ALL
+  )
+  ```
+  Also supports `URL` / `URL_HASH` and local `SOURCE_DIR`. Exports `<NAME>_SOURCE_DIR`, `<NAME>_BINARY_DIR`, and `<NAME>_FOUND_SYSTEM`.
 
 ## Target Scaffolding (`TargetProjectCreator.cmake`)
 
-### `EzCMK_CreateTarget(...)`
-Creates the standard directory layout (`include/`, `src/`, `CMakeLists.txt`, and optional precompiled header with include guard) if not already present.
+```cmake
+EzCMK_CreateTarget(
+    NAME MyModule
+    TARGET_DIR_PATH "${CMAKE_CURRENT_SOURCE_DIR}/MyModule"
+    WAS_CREATED _was_created
+    INCLUDE_DIR "include"
+    SRC_DIR "src"
+    TESTS_DIR "tests"
+    CREATE_INFO_MD
+    PRECOMPILED_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/MyModule/include/PreCompiledHeader.h"
+)
+```
 
-Arguments: `NAME`, `TARGET_DIR_PATH`, `PRECOMPILED_HEADER`, `FILE_LIST`, `INCLUDED_DIRS`.
-
-## Example Consumer `CMakeLists.txt`
+## Install & Package Export (`Install.cmake`)
 
 ```cmake
-cmake_minimum_required(VERSION 3.29)
-project(MyApp)
-
-add_subdirectory(EzCMK)
-EzCMK_Bootstrap()
-EzCMK_SetLibraryBuildType("STATIC")
-
-EzCMK_ConfigureLib(NAME "Core"
-        FILE_LIST "src/Core.cpp" "include/Core.h"
-        INCLUDED_DIRS "include"
-)
-
-EzCMK_AddExecutable(NAME "MyApp"
-        FILE_LIST "src/main.cpp"
-        LINKED_LIBRARIES "Core"
+EzCMK_ConfigureInstall(
+    TARGETS EzLogger
+    PROJECT EzLib
+    NAMESPACE EzLib::
+    VERSION 0.1.0
+    COMPATIBILITY SameMajorVersion
+    INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/EzLogger/include"
 )
 ```

@@ -1,100 +1,99 @@
-# This file exports functionality used to create projects with the given layout and ensure they have been created.
+# Exports functionality used to scaffold projects with a standard directory layout.
 
 set(EZCMK_PROJECT_INCLUDE_PATH "include")
 set(EZCMK_PROJECT_PRECOMPILED_HEADER_PATH "/${EZCMK_PROJECT_INCLUDE_PATH}/")
 set(EZCMK_PROJECT_SRC_PATH "src")
 
-#[[.rst:
-.. command:: EzCMK_CreateTarget
-
-   Creates a target if it didn't exist.
-
-   **Arguments:**
-   - ``NAME`` (required): The name of the target.
-   - ``PRECOMPILED_HEADER`` (optional): Path to a precompiled header.
-   - ``TARGET_DIR_PATH``: Path to where the project should be (including NAME).
-   - ``FILE_LIST`` (required): Source files.
-   - ``INCLUDED_DIRS`` (optional): Extra include directories.
-
-   Example::
-
-       EzCMK_CreateTarget(
-           NAME MyTarget
-           FILE_LIST ${TARGET_FILE_LIST}
-           INCLUDED_DIRS "include"
-           PRECOMPILED_HEADER Common.h
-       )
+#[[
+  Creates a target directory skeleton if it does not already exist.
+  Arguments:
+    NAME                (required) Target name.
+    TARGET_DIR_PATH     (required) Directory where the target skeleton should live.
+    WAS_CREATED         (optional) Output variable set to ON if CMakeLists.txt was newly created.
+    PRECOMPILED_HEADER  (optional) Path to a precompiled header to generate if missing.
+    INCLUDE_DIR         (optional) Include subdir name (default: include).
+    SRC_DIR             (optional) Source subdir name (default: src).
+    TESTS_DIR           (optional) Tests subdir name to create if specified.
+    CREATE_INFO_MD      (switch)   Creates Information.md if missing.
+    CMAKELISTS_TEMPLATE (optional) Custom initial content for CMakeLists.txt.
 ]]
-
-#[[.CLION_DOC:
-* @brief Retrieves the current library build type
-* @param OUT_VAR (required) Output variable name
-* @param FORCE_VALUE (optional) Override the stored value
-* @return Sets ${OUT_VAR} to the build type string
-.CLION_DOC]]
 function(EzCMK_CreateTarget)
-    set(options)  # no boolean switches
-    set(oneValueArgs NAME PRECOMPILED_HEADER TARGET_DIR_PATH)
+    set(options CREATE_INFO_MD)
+    set(oneValueArgs
+            NAME
+            PRECOMPILED_HEADER
+            TARGET_DIR_PATH
+            WAS_CREATED
+            INCLUDE_DIR
+            SRC_DIR
+            TESTS_DIR
+            CMAKELISTS_TEMPLATE
+    )
     set(multiValueArgs FILE_LIST INCLUDED_DIRS)
     cmake_parse_arguments("ARG" "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    if (NOT DEFINED ARG_NAME OR ARG_NAME STREQUAL "")
+        message(FATAL_ERROR "EzCMK_CreateTarget: NAME is required")
+    endif ()
+    if (NOT DEFINED ARG_TARGET_DIR_PATH OR ARG_TARGET_DIR_PATH STREQUAL "")
+        message(FATAL_ERROR "EzCMK_CreateTarget: TARGET_DIR_PATH is required")
+    endif ()
+
+    set(_inc_name "${EZCMK_PROJECT_INCLUDE_PATH}")
+    if (DEFINED ARG_INCLUDE_DIR AND NOT ARG_INCLUDE_DIR STREQUAL "")
+        set(_inc_name "${ARG_INCLUDE_DIR}")
+    endif ()
+
+    set(_src_name "${EZCMK_PROJECT_SRC_PATH}")
+    if (DEFINED ARG_SRC_DIR AND NOT ARG_SRC_DIR STREQUAL "")
+        set(_src_name "${ARG_SRC_DIR}")
+    endif ()
 
     message(STATUS "Creating target: ${ARG_NAME} at ${ARG_TARGET_DIR_PATH}")
 
     set(TARGET_PATH "${ARG_TARGET_DIR_PATH}")
-    set(INCLUDE_DIRECTORY "${TARGET_PATH}/${EZCMK_PROJECT_INCLUDE_PATH}")
-    set(SRC_DIRECTORY "${TARGET_PATH}/${EZCMK_PROJECT_SRC_PATH}")
-    set(CMAKELISTS "${ARG_TARGET_DIR_PATH}/CMakeLists.txt")
+    set(INCLUDE_DIRECTORY "${TARGET_PATH}/${_inc_name}")
+    set(SRC_DIRECTORY "${TARGET_PATH}/${_src_name}")
+    set(CMAKELISTS "${TARGET_PATH}/CMakeLists.txt")
 
     if (DEFINED ARG_WAS_CREATED)
         set(${ARG_WAS_CREATED} OFF PARENT_SCOPE)
     endif ()
 
-    if (NOT IS_DIRECTORY ${TARGET_PATH})
-        message(STATUS "Creating target's directory")
+    if (NOT IS_DIRECTORY "${TARGET_PATH}")
         file(MAKE_DIRECTORY "${TARGET_PATH}")
-    else ()
-        message(STATUS "Target's directory already created")
     endif ()
-
     if (NOT IS_DIRECTORY "${INCLUDE_DIRECTORY}")
-        message(STATUS "Creating target's include directory: ${INCLUDE_DIRECTORY}")
         file(MAKE_DIRECTORY "${INCLUDE_DIRECTORY}")
-    else ()
-        message(STATUS "Target's include directory already created")
     endif ()
-
     if (NOT IS_DIRECTORY "${SRC_DIRECTORY}")
-        message(STATUS "Creating target's src directory: ${SRC_DIRECTORY}")
         file(MAKE_DIRECTORY "${SRC_DIRECTORY}")
-    else ()
-        message(STATUS "Target's src directory already created")
+    endif ()
+    if (DEFINED ARG_TESTS_DIR AND NOT ARG_TESTS_DIR STREQUAL "")
+        if (NOT IS_DIRECTORY "${TARGET_PATH}/${ARG_TESTS_DIR}")
+            file(MAKE_DIRECTORY "${TARGET_PATH}/${ARG_TESTS_DIR}")
+        endif ()
     endif ()
 
     if (NOT EXISTS "${CMAKELISTS}")
-        message(STATUS "Creating target's CMakeLists: ${CMAKELISTS}")
-        file(WRITE "${CMAKELISTS}" "# Generated by EzCMK")
+        if (DEFINED ARG_CMAKELISTS_TEMPLATE)
+            file(WRITE "${CMAKELISTS}" "${ARG_CMAKELISTS_TEMPLATE}")
+        else ()
+            file(WRITE "${CMAKELISTS}" "# Generated by EzCMK\n")
+        endif ()
 
-        # This is the configuring file, if this was not present we can consider we created the project.
         if (DEFINED ARG_WAS_CREATED)
             set(${ARG_WAS_CREATED} ON PARENT_SCOPE)
         endif ()
-
-    else ()
-        message(STATUS "CMakeLists.txt already created")
     endif ()
 
-    # Project name is appended to the #if-guard to ensure this header is unique across the entire workspace.
-    if ((DEFINED ARG_PRECOMPILED_HEADER) AND (NOT EXISTS "${ARG_PRECOMPILED_HEADER}"))
-        message(STATUS "Creating target's precompiled header: ${ARG_PRECOMPILED_HEADER}")
-        file(WRITE "${ARG_PRECOMPILED_HEADER}" "
-#ifndef ${CMAKE_PROJECT_NAME}_${NAME}_PRECOMPILED_HEADER_H
-#define ${CMAKE_PROJECT_NAME}_${NAME}_PRECOMPILED_HEADER_H
-
-// Generated by EzCMK
-
-#endif")
-    else ()
-        message(STATUS "Precompiled header already created")
+    if (ARG_CREATE_INFO_MD AND NOT EXISTS "${TARGET_PATH}/Information.md")
+        file(WRITE "${TARGET_PATH}/Information.md" "# ${ARG_NAME}\n\nGenerated by EzCMK.\n")
     endif ()
 
+    if (DEFINED ARG_PRECOMPILED_HEADER AND NOT ARG_PRECOMPILED_HEADER STREQUAL "" AND NOT EXISTS "${ARG_PRECOMPILED_HEADER}")
+        string(TOUPPER "${CMAKE_PROJECT_NAME}_${ARG_NAME}_PRECOMPILED_HEADER_H" _guard)
+        string(REGEX REPLACE "[^A-Z0-9_]" "_" _guard "${_guard}")
+        file(WRITE "${ARG_PRECOMPILED_HEADER}" "#ifndef ${_guard}\n#define ${_guard}\n\n// Generated by EzCMK\n\n#endif // ${_guard}\n")
+    endif ()
 endfunction()

@@ -26,7 +26,7 @@ Lives at the root and in `docs/`:
 
 - **`README.md`**: Project overview, active/WIP module table, requirements (C++23, CMake >= 3.29), quick build/options, minimal usage snippet, and links to `docs/`.
 - **`docs/getting-started.md`**: Build instructions, CMake options, integration patterns (`add_subdirectory`, `FetchContent`), and platform notes.
-- **`docs/<module>.md`**: Per-module user guides and API references (`ezcmk.md`, `ezlogger.md`, `ezlayoutengine.md`, `common.md`).
+- **`docs/<module>.md`**: Per-module user guides and API references (`ezcmk.md`, `ezlogger.md`, `common.md`).
 
 ## Update Decision Matrix
 

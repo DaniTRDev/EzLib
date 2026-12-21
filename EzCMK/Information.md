@@ -1,12 +1,13 @@
-This project is intended to write a common API that I'll be using in my projects to create or modify CMake projects.
-This allows the abstraction of CMake itself and allows keeping the same API while changing its internal behavior.
+This project provides a customizable, project-scoped CMake abstraction layer so projects can share one consistent API for configuring targets, toolchains, dependencies, tests, and package exports.
 
 Internal modules:
-- `Bootstrapper.cmake` — captures caller project name (`EzCMK_Bootstrap`).
-- `Library.cmake` — library target configuration and build type helpers.
-- `Executable.cmake` — executable target configuration helpers.
-- `Testing.cmake` — per-project/target test toggles and `EzCMK_AddTest`.
-- `Vendor.cmake` — `FetchContent` wrapper (`EzCMK_AddVendor`).
-- `TargetProjectCreator.cmake` — standard `include/`/`src/`/`CMakeLists.txt` scaffolding.
+- `Bootstrapper.cmake` — project context, global option store (`EzCMK_SetProjectOption` / `GetProjectOption`), namespace & output dir helpers, and platform/compiler detection.
+- `TargetProjectCreator.cmake` — configurable directory skeleton generator (`EzCMK_CreateTarget`).
+- `Options.cmake` — portable warnings, sanitizers, IPO/LTO, reusable named profiles (`EzCMK_DefineProfile` / `EzCMK_ApplyProfile`), and unified `EzCMK_ConfigureTarget`.
+- `Library.cmake` — `STATIC` / `SHARED` / `OBJECT` / `INTERFACE` library helpers, `EzCMK_AddInterfaceLib`, namespace/custom aliases, and `EzCMK_LibCompileOption`.
+- `Executable.cmake` — executable target helper (supports `WIN32`, `MACOSX_BUNDLE`, `EXCLUDE_FROM_ALL`) and `EzCMK_ExecutableCompileOption`.
+- `Vendor.cmake` — `FetchContent` / optional `find_package` dependency loader supporting Git, URL, and local `SOURCE_DIR` plus `CACHE_VARS`.
+- `Testing.cmake` — global/project/target test toggles (with explicit disable override) and `EzCMK_AddTest` with CTest properties.
+- `Install.cmake` — `GNUInstallDirs` + `CMakePackageConfigHelpers` install and package-config generator (`EzCMK_ConfigureInstall`).
 
 External documentation: [docs/ezcmk.md](../docs/ezcmk.md)
