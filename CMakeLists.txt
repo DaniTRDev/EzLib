@@ -23,4 +23,3 @@ endif ()
 
 add_subdirectory("EzLogger")
 #add_subdirectory("EzLayoutEngine")
-#add_subdirectory("EzUIEngine")

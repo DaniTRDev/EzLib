@@ -1,0 +1,61 @@
+# Getting Started
+
+## Prerequisites
+
+- **C++23 compiler** (MinGW `g++`, Clang, or MSVC)
+- **CMake >= 3.29** (the root `CMakeLists.txt` requires 3.28, while `EzCMK/CMakeLists.txt` requires 3.29)
+- **Ninja** (recommended) or another CMake generator
+
+### Platform Support
+
+Platform detection macros are defined in `Common/EzLibCommon.h`:
+
+- **Windows** (`EZLIB_WORKING_WINDOWS`): Primary tested platform. Provides `OsDependant::GetThreadId()`, `ConsoleOutLogBuffer`, and `WindowsExceptionSink`.
+- **Unix** (`EZLIB_WORKING_UNIX`): Defines `OsDependant::GetThreadId()` via `pthread_self()`.
+- **Apple** (`EZLIB_WORKING_APPLE`): Macro defined; platform-specific implementations are pending.
+
+## Building Standalone
+
+```powershell
+# Configure (static library, tests disabled)
+cmake -B build -G Ninja -DEZLIB_BUILD_TESTS=OFF -DEZLIB_BUILD_STATIC=ON
+
+# Build
+cmake --build build
+```
+
+To build shared libraries, pass `-DEZLIB_BUILD_STATIC=OFF`.
+
+> **Note on tests:** `EzLogger/tests/FileTest.cpp` currently references a legacy `FileLogWorker` API that has been replaced by `FileOutLogBuffer` / `Logger`. Keep `-DEZLIB_BUILD_TESTS=OFF` when building until that test is migrated.
+
+## Integrating into Another CMake Project
+
+### Option 1: `add_subdirectory`
+
+```cmake
+add_subdirectory(external/EzLib)
+target_link_libraries(MyApp PRIVATE EzLogger)
+```
+
+### Option 2: `FetchContent`
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+    EzLib
+    GIT_REPOSITORY https://github.com/DaniTRDev/EzLib.git
+    GIT_TAG master
+)
+FetchContent_MakeAvailable(EzLib)
+target_link_libraries(MyApp PRIVATE EzLogger)
+```
+
+## CMake Options & Cache Variables
+
+| Variable | Default | Scope | Description |
+| :--- | :--- | :--- | :--- |
+| `EZLIB_BUILD_STATIC` | `ON` | Root | Sets default library build type to `STATIC` (`ON`) or `SHARED` (`OFF`) via `EzCMK_SetLibraryBuildType` |
+| `EZLIB_BUILD_TESTS` | `OFF` | Root | Calls `EzCMK_EnableTestsForProject(EzLib)` |
+| `EZLIB_COMMON_PATH` | `<root>/Common` | Root (cache, forced) | Path to `Common/` directory used by EzLib modules |
+| `EZCMK_TESTING` | `OFF` | `EzCMK` | Calls `enable_testing()` and enables tests for every `EzCMK` target |
+| `EZCMK_INTERNAL_TESTING` | `OFF` | `EzCMK` | Adds `EzCMK/tests` to verify `EzCMK` itself |
