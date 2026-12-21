@@ -2,29 +2,62 @@
 
 Logger::~Logger()
 {
-    m_sinks.clear();
-    m_outBuffers.clear();
+    std::vector<std::shared_ptr<LogSink>> sinksToClear;
+    std::vector<std::unique_ptr<IOutLogBuffer>> buffersToClear;
+
+    {
+        EzLogger::detail::LockDepthGuard depthGuard;
+        std::scoped_lock lock(m_mutex);
+
+        for (auto &sink : m_sinks)
+        {
+            if (sink)
+                sink->setLogger(nullptr);
+        }
+
+        sinksToClear = std::move(m_sinks);
+        buffersToClear = std::move(m_outBuffers);
+    }
+
+    // Destroy sinks and buffers after unlocking m_mutex and detaching sinks
+    // so sink destructors cannot re-enter this Logger while it is tearing down.
+    sinksToClear.clear();
+    buffersToClear.clear();
 }
 
-bool Logger::isDebugLoggingEnabled()
+bool Logger::isDebugLoggingEnabled() const
 {
-    return m_debugLog;
+    return m_debugLog.load(std::memory_order_relaxed);
 }
 
 bool Logger::pushLog(LogMessage message)
 {
+    EzLogger::detail::LockDepthGuard depthGuard;
     std::scoped_lock lock(m_mutex);
     bool result = true;
 
     for (auto &buffer : m_outBuffers)
     {
-        if (!buffer->opened())
+        if (!buffer)
         {
-            if (!buffer->open())
-                throw std::runtime_error("Could not open out buffer!");
+            result = false;
+            continue;
         }
 
-        result &= buffer->write(message);
+        try
+        {
+            if (!buffer->opened() && !buffer->open())
+            {
+                result = false;
+                continue;
+            }
+
+            result &= buffer->write(message);
+        }
+        catch (...)
+        {
+            result = false;
+        }
     }
 
     return result;
@@ -32,39 +65,55 @@ bool Logger::pushLog(LogMessage message)
 
 void Logger::addBuffer(std::unique_ptr<IOutLogBuffer> buffer)
 {
+    if (!buffer)
+        return;
+
+    EzLogger::detail::LockDepthGuard depthGuard;
     std::scoped_lock lock(m_mutex);
     m_outBuffers.push_back(std::move(buffer));
 }
 
 void Logger::enableDebugLogging()
 {
-    m_debugLog = true;
+    m_debugLog.store(true, std::memory_order_relaxed);
+}
+
+void Logger::disableDebugLogging()
+{
+    m_debugLog.store(false, std::memory_order_relaxed);
+}
+
+void Logger::setDebugLogging(bool enabled)
+{
+    m_debugLog.store(enabled, std::memory_order_relaxed);
 }
 
 void Logger::swap(Logger *destination)
 {
-    std::scoped_lock lock(m_mutex);
+    if (!destination || destination == this)
+        return;
 
-    std::vector<std::shared_ptr<LogSink>> copySinks = destination->getSinks();
-    std::vector<std::unique_ptr<IOutLogBuffer>> copyBuff = std::move(destination->m_outBuffers);
+    EzLogger::detail::LockDepthGuard depthGuard;
+    std::scoped_lock lock(m_mutex, destination->m_mutex);
 
-    for (auto &copySink : copySinks)
+    std::swap(m_sinks, destination->m_sinks);
+    std::swap(m_outBuffers, destination->m_outBuffers);
+
+    const bool thisDebug = m_debugLog.load(std::memory_order_relaxed);
+    const bool destDebug = destination->m_debugLog.exchange(thisDebug, std::memory_order_relaxed);
+    m_debugLog.store(destDebug, std::memory_order_relaxed);
+
+    for (auto &sink : m_sinks)
     {
-        // Update logger for destination sinks.
-        copySink->setLogger(this);
+        if (sink)
+            sink->setLogger(this);
     }
 
-    for (auto &sink : getSinks())
+    for (auto &sink : destination->m_sinks)
     {
-        // Update logger for our own sinks.
-        sink->setLogger(destination);
+        if (sink)
+            sink->setLogger(destination);
     }
-
-    destination->m_sinks = m_sinks;
-    destination->m_outBuffers = std::move(m_outBuffers);
-
-    m_sinks = copySinks;
-    m_outBuffers = std::move(copyBuff);
 }
 
 const std::vector<std::shared_ptr<LogSink>> &Logger::getSinks() const

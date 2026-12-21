@@ -5,14 +5,13 @@ LogMessage::LogMessage(const std::string &msg)
     add(msg);
 }
 
-LogMessage::LogMessage() : m_prefix()
+LogMessage::LogMessage(const char *msg)
 {
+    add(msg);
 }
 
-LogMessage::~LogMessage()
+LogMessage::LogMessage() : m_prefix()
 {
-    m_prefix = {};
-    m_segments.clear();
 }
 
 bool LogMessage::isEmpty() const
@@ -20,7 +19,7 @@ bool LogMessage::isEmpty() const
     return m_segments.empty();
 }
 
-LogMessage &LogMessage::add(LogMessage &other)
+LogMessage &LogMessage::add(const LogMessage &other)
 {
     std::copy(other.m_segments.begin(), other.m_segments.end(), std::back_inserter(m_segments));
     return *this;
@@ -28,7 +27,13 @@ LogMessage &LogMessage::add(LogMessage &other)
 
 LogMessage &LogMessage::add(const std::string &content)
 {
-    m_segments.push_back(LogSegment(content));
+    m_segments.emplace_back(content);
+    return *this;
+}
+
+LogMessage &LogMessage::add(const char *content)
+{
+    m_segments.emplace_back(content);
     return *this;
 }
 
@@ -45,7 +50,7 @@ LogMessage &LogMessage::setPrefix(LogSegment prefix)
 
 void LogMessage::moveTo(LogMessage &other)
 {
-    other.m_prefix = std::move(other.m_prefix);
+    other.m_prefix = std::move(m_prefix);
     other.m_segments = std::move(m_segments);
 }
 
@@ -63,10 +68,10 @@ std::string LogMessage::getColouredMessage() const
     for (auto &segment : m_segments)
     {
         // Append the segment with its color.
-        result += std::format("{}", segment.getColorized());
+        result += segment.getColorized();
     }
 
-    return std::move(result); // Avoid unnecessary copies.
+    return result;
 }
 
 std::string LogMessage::getRawMessage() const
@@ -77,14 +82,14 @@ std::string LogMessage::getRawMessage() const
     if (!prefixStr.empty())
     {
         // LogMessage has a prefix, include it.
-        result += std::format("[{}]  ", prefixStr);
+        result += std::format("[{}] ", prefixStr);
     }
 
     for (auto &segment : m_segments)
     {
-        // Append the segment with its color and ensure the text after it is not colored.
-        result += std::format("{}", segment.getText());
+        // Append the segment text without colors.
+        result += segment.getText();
     }
 
-    return std::move(result); // Avoid unnecessary copies.
+    return result;
 }

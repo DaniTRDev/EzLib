@@ -49,14 +49,15 @@ class ConsoleOutLogBuffer : public IOutLogBuffer
     [[nodiscard]] bool write(const LogMessage &message) override;
 
   private:
-    bool m_didConsoleExist;
-    char m_originalConsoleTitle[g_maxConsoleTitleLength];
-    uint32_t m_originalConsoleMode;
-    uint32_t m_originalConsoleOutput;
-    uint64_t m_consoleHandle;
+    bool m_didConsoleExist{false};
+    bool m_consoleConfigured{false};
+    char m_originalConsoleTitle[g_maxConsoleTitleLength]{};
+    uint32_t m_originalConsoleMode{0};
+    uint32_t m_originalConsoleOutput{0};
+    uint64_t m_consoleHandle{static_cast<uint64_t>(-1)};
     std::ofstream m_outBuffer; // temporal.
-    std::streambuf *m_internalBuffer; // Internal buffer that will write to console.
-    std::string_view m_consoleTitle;
+    std::streambuf *m_internalBuffer{nullptr}; // Internal buffer that will write to console.
+    std::string m_consoleTitle;
 };
 
 #endif // EZLOGGER_CONSOLEOUTLOGBUFFER_H

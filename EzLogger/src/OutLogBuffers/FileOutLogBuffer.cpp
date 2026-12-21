@@ -17,6 +17,9 @@ bool FileOutLogBuffer::close()
 
 bool FileOutLogBuffer::open()
 {
+    if (opened())
+        return true;
+
     m_fileStream.open(m_path, std::ios::out | std::ios::trunc);
     return m_fileStream.is_open() && m_fileStream.good();
 }

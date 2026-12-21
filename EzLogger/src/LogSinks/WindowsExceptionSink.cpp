@@ -2,10 +2,79 @@
 
 #ifdef EZLIB_WORKING_WINDOWS
 
-LogSink *WindowsExceptionSink::m_internalExceptionLoggerSink = nullptr;
+namespace
+{
+thread_local bool t_inWindowsExceptionHandler = false;
+
+struct WindowsExceptionGuard
+{
+    WindowsExceptionGuard() noexcept
+    {
+        t_inWindowsExceptionHandler = true;
+    }
+    ~WindowsExceptionGuard() noexcept
+    {
+        t_inWindowsExceptionHandler = false;
+    }
+};
+
+const char *exceptionCodeToString(DWORD code) noexcept
+{
+    switch (code)
+    {
+    case EXCEPTION_ACCESS_VIOLATION:
+        return "EXCEPTION_ACCESS_VIOLATION";
+    case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:
+        return "EXCEPTION_ARRAY_BOUNDS_EXCEEDED";
+    case EXCEPTION_BREAKPOINT:
+        return "EXCEPTION_BREAKPOINT";
+    case EXCEPTION_DATATYPE_MISALIGNMENT:
+        return "EXCEPTION_DATATYPE_MISALIGNMENT";
+    case EXCEPTION_FLT_DENORMAL_OPERAND:
+        return "EXCEPTION_FLT_DENORMAL_OPERAND";
+    case EXCEPTION_FLT_DIVIDE_BY_ZERO:
+        return "EXCEPTION_FLT_DIVIDE_BY_ZERO";
+    case EXCEPTION_FLT_INEXACT_RESULT:
+        return "EXCEPTION_FLT_INEXACT_RESULT";
+    case EXCEPTION_FLT_INVALID_OPERATION:
+        return "EXCEPTION_FLT_INVALID_OPERATION";
+    case EXCEPTION_FLT_OVERFLOW:
+        return "EXCEPTION_FLT_OVERFLOW";
+    case EXCEPTION_FLT_STACK_CHECK:
+        return "EXCEPTION_FLT_STACK_CHECK";
+    case EXCEPTION_FLT_UNDERFLOW:
+        return "EXCEPTION_FLT_UNDERFLOW";
+    case EXCEPTION_ILLEGAL_INSTRUCTION:
+        return "EXCEPTION_ILLEGAL_INSTRUCTION";
+    case EXCEPTION_IN_PAGE_ERROR:
+        return "EXCEPTION_IN_PAGE_ERROR";
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:
+        return "EXCEPTION_INT_DIVIDE_BY_ZERO";
+    case EXCEPTION_INT_OVERFLOW:
+        return "EXCEPTION_INT_OVERFLOW";
+    case EXCEPTION_INVALID_DISPOSITION:
+        return "EXCEPTION_INVALID_DISPOSITION";
+    case EXCEPTION_NONCONTINUABLE_EXCEPTION:
+        return "EXCEPTION_NONCONTINUABLE_EXCEPTION";
+    case EXCEPTION_PRIV_INSTRUCTION:
+        return "EXCEPTION_PRIV_INSTRUCTION";
+    case EXCEPTION_SINGLE_STEP:
+        return "EXCEPTION_SINGLE_STEP";
+    case EXCEPTION_STACK_OVERFLOW:
+        return "EXCEPTION_STACK_OVERFLOW";
+    case DBG_CONTROL_C:
+        return "DBG_CONTROL_C";
+    default:
+        return "UNKNOWN_EXCEPTION";
+    }
+}
+} // namespace
+
+std::atomic<LogSink *> WindowsExceptionSink::m_internalExceptionLoggerSink{nullptr};
 
 WindowsExceptionSink::WindowsExceptionSink(ILogger *logger, const LogSegment &prefix)
-    : m_previousUefHandler(nullptr), m_vehHandler(nullptr), ExceptionSink(logger, prefix)
+    : ExceptionSink(logger, prefix), m_previousUefHandler(nullptr), m_vehHandler(nullptr),
+      m_attachedWindowsHandler(false)
 {
 }
 
@@ -16,7 +85,11 @@ WindowsExceptionSink::~WindowsExceptionSink()
 
 void WindowsExceptionSink::attachWindowsLogger()
 {
-    if (m_internalExceptionLoggerSink)
+    if (m_attachedWindowsHandler)
+        return;
+
+    LogSink *expected = nullptr;
+    if (!m_internalExceptionLoggerSink.compare_exchange_strong(expected, this, std::memory_order_acq_rel))
     {
         this->pushLog(LogMessage("")
                           .add("Sink: ")
@@ -25,65 +98,67 @@ void WindowsExceptionSink::attachWindowsLogger()
         return;
     }
 
-    m_internalExceptionLoggerSink = this;
-
     m_vehHandler =
         AddVectoredContinueHandler(1, (PVECTORED_EXCEPTION_HANDLER)&WindowsExceptionSink::InternalExceptionLogger);
 
     m_previousUefHandler = (void *)SetUnhandledExceptionFilter(
         (LPTOP_LEVEL_EXCEPTION_FILTER)&WindowsExceptionSink::InternalExceptionLogger);
+
+    m_attachedWindowsHandler = true;
 }
 
 void WindowsExceptionSink::detachWindowsLogger()
 {
-    if (m_previousUefHandler && m_vehHandler)
+    if (!m_attachedWindowsHandler)
+        return;
+
+    if (m_vehHandler)
     {
         RemoveVectoredContinueHandler(m_vehHandler);
-        SetUnhandledExceptionFilter((LPTOP_LEVEL_EXCEPTION_FILTER)m_previousUefHandler);
-
-        m_internalExceptionLoggerSink = nullptr;
+        m_vehHandler = nullptr;
     }
+
+    SetUnhandledExceptionFilter((LPTOP_LEVEL_EXCEPTION_FILTER)m_previousUefHandler);
+    m_previousUefHandler = nullptr;
+
+    LogSink *expected = this;
+    m_internalExceptionLoggerSink.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
+
+    m_attachedWindowsHandler = false;
 }
+
 LONG WindowsExceptionSink::InternalExceptionLogger(EXCEPTION_POINTERS *ex)
 {
-    static std::map<DWORD, const char *> exceptionToStr = {
-        {EXCEPTION_ACCESS_VIOLATION, "EXCEPTION_ACCESS_VIOLATION"},
-        {EXCEPTION_ARRAY_BOUNDS_EXCEEDED, "EXCEPTION_ARRAY_BOUNDS_EXCEEDED"},
-        {EXCEPTION_BREAKPOINT, "EXCEPTION_BREAKPOINT"},
-        {EXCEPTION_DATATYPE_MISALIGNMENT, "EXCEPTION_DATATYPE_MISALIGNMENT"},
-        {EXCEPTION_FLT_DENORMAL_OPERAND, "EXCEPTION_FLT_DENORMAL_OPERAND"},
-        {EXCEPTION_FLT_DIVIDE_BY_ZERO, "EXCEPTION_FLT_DIVIDE_BY_ZERO"},
-        {EXCEPTION_FLT_INEXACT_RESULT, "EXCEPTION_FLT_INEXACT_RESULT"},
-        {EXCEPTION_FLT_INVALID_OPERATION, "EXCEPTION_FLT_INVALID_OPERATION"},
-        {EXCEPTION_FLT_OVERFLOW, "EXCEPTION_FLT_OVERFLOW"},
-        {EXCEPTION_FLT_STACK_CHECK, "EXCEPTION_FLT_STACK_CHECK"},
-        {EXCEPTION_FLT_UNDERFLOW, "EXCEPTION_FLT_UNDERFLOW"},
-        {EXCEPTION_ILLEGAL_INSTRUCTION, "EXCEPTION_ILLEGAL_INSTRUCTION"},
-        {EXCEPTION_IN_PAGE_ERROR, "EXCEPTION_IN_PAGE_ERROR"},
-        {EXCEPTION_INT_DIVIDE_BY_ZERO, "EXCEPTION_INT_DIVIDE_BY_ZERO"},
-        {EXCEPTION_INT_OVERFLOW, "EXCEPTION_INT_OVERFLOW"},
-        {EXCEPTION_INVALID_DISPOSITION, "EXCEPTION_INVALID_DISPOSITION"},
-        {EXCEPTION_NONCONTINUABLE_EXCEPTION, "EXCEPTION_NONCONTINUABLE_EXCEPTION"},
-        {EXCEPTION_PRIV_INSTRUCTION, "EXCEPTION_PRIV_INSTRUCTION"},
-        {EXCEPTION_SINGLE_STEP, "EXCEPTION_SINGLE_STEP"},
-        {EXCEPTION_STACK_OVERFLOW, "EXCEPTION_STACK_OVERFLOW"},
-        {DBG_CONTROL_C, "DBG_CONTROL_C "}
+    if (t_inWindowsExceptionHandler || !ex || !ex->ExceptionRecord)
+        return EXCEPTION_CONTINUE_SEARCH;
 
-    };
+    WindowsExceptionGuard guard;
+    LogSink *sink = m_internalExceptionLoggerSink.load(std::memory_order_acquire);
+    if (!sink)
+        return EXCEPTION_CONTINUE_SEARCH;
 
-    LogMessage msg = LogMessage("");
-    msg.add("ERROR: ").colorize(Colors::red);
-    msg.add("Received exception: ");
-    msg.add("{} ", exceptionToStr[ex->ExceptionRecord->ExceptionCode]).colorize(Colors::red);
-    msg.add("at: ");
-    msg.add("0x{:X}", size_t(ex->ExceptionRecord->ExceptionAddress)).colorize(Colors::blue);
-
-    if (!m_internalExceptionLoggerSink)
+    // Avoid self-deadlock if the exception occurred while the faulting thread holds a logger/sink mutex.
+    if (EzLogger::detail::t_lockDepth > 0)
     {
-        throw std::runtime_error("Sink for exception logger is not alive!");
+        OutputDebugStringA("[EzLogger] Windows exception occurred while logger lock is held on current thread.\n");
+        return EXCEPTION_CONTINUE_SEARCH;
     }
 
-    m_internalExceptionLoggerSink->pushLog(msg);
+    try
+    {
+        LogMessage msg("");
+        msg.add("ERROR: ").colorize(Colors::red);
+        msg.add("Received exception: ");
+        msg.add("{} ", exceptionCodeToString(ex->ExceptionRecord->ExceptionCode)).colorize(Colors::red);
+        msg.add("at: ");
+        msg.add("0x{:X}", size_t(ex->ExceptionRecord->ExceptionAddress)).colorize(Colors::blue);
+
+        sink->pushLog(std::move(msg));
+    }
+    catch (...)
+    {
+        // Never throw out of an exception handler.
+    }
 
     return EXCEPTION_CONTINUE_SEARCH;
 }

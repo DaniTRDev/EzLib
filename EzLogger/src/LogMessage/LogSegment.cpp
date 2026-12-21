@@ -4,17 +4,15 @@ LogSegment::LogSegment()
 {
 }
 
+LogSegment::LogSegment(const char *text) : m_text(text ? text : "")
+{
+}
+
 LogSegment::LogSegment(const std::string &text) : m_text(text)
 {
 }
 
-LogSegment::~LogSegment()
-{
-    m_text.clear();
-    m_text = "";
-}
-
-bool LogSegment::isInitialized()
+bool LogSegment::isInitialized() const
 {
     return !m_text.empty();
 }

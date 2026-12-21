@@ -26,7 +26,14 @@ cmake --build build
 
 To build shared libraries, pass `-DEZLIB_BUILD_STATIC=OFF`.
 
-> **Note on tests:** `EzLogger/tests/FileTest.cpp` currently references a legacy `FileLogWorker` API that has been replaced by `FileOutLogBuffer` / `Logger`. Keep `-DEZLIB_BUILD_TESTS=OFF` when building until that test is migrated.
+To build and run the automated `EzLogger` tests (`FileTest` and `ConcurrencyTest`):
+
+```powershell
+cmake -B build-tests -G Ninja -DEZLIB_BUILD_TESTS=ON -DEZCMK_TESTING=ON -DEZLIB_BUILD_STATIC=ON
+cmake --build build-tests
+.\build-tests\EzLogger\tests\EzLogger_FileTest.exe
+.\build-tests\EzLogger\tests\EzLogger_ConcurrencyTest.exe
+```
 
 ## Integrating into Another CMake Project
 

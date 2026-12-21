@@ -8,41 +8,39 @@ class FileOutLogBuffer : public IOutLogBuffer
 {
   public:
     /**
-     * Creates the object. Sets m_consoleHandle to -1 by default. (INVALID_HANDLE_VALUE).
-     * @param consoleTitle
+     * Creates a file output buffer targeting the given path.
+     * @param path
      */
-    FileOutLogBuffer(std::filesystem::path path);
-    
+    explicit FileOutLogBuffer(std::filesystem::path path);
+
     /**
-     * Destroys the object. If console buffer was opened, it will close it.
+     * Destroys the object and closes the file stream if open.
      */
     ~FileOutLogBuffer() override;
 
     /**
-     * Closes the console buffer and resets console state. Returns true if succeeded.
+     * Closes the file stream. Returns true if succeeded.
      * @return bool
      */
     [[nodiscard]] bool close() override;
 
     /**
-     * Opens the console buffer, if console existed, and changes its state to allow colors and allow other features. If
-     * console didn't exists it will create a new one. If console existed previously it will save its original state.
-     * Returns true if succeeded.
+     * Opens the target file stream (truncating existing contents). Returns true if already open or succeeded.
      * @return bool
      */
     [[nodiscard]] bool open() override;
 
     /**
-     * Returns true if console buffer is opened.
+     * Returns true if the file stream is open.
      * @return bool
      */
     [[nodiscard]] bool opened() const override;
 
     /**
-     * Writes the log message WITH colors to the out buffer.
+     * Writes the raw (uncolored) log message followed by a newline to the file stream.
      * Returns true if succeeded.
      * @param message
-     * @return bool.
+     * @return bool
      */
     [[nodiscard]] bool write(const LogMessage &message) override;
 

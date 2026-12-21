@@ -6,21 +6,22 @@
 #include "ILogger.h"
 
 /**
- * Represents a basic sink of log messages. If debug messages want to be shown, EZLOGGER_ENABLE_DEBUG_LOG macro should
- * be defined.
+ * Represents a basic thread-safe sink of log messages.
+ * Debug messages are emitted only when the attached ILogger has debug logging enabled
+ * via ILogger::enableDebugLogging() or ILogger::setDebugLogging(true).
  */
 class LogSink : public ILogSink
 {
   public:
     /**
-     * Creates the sink with the given prefix and logger. This object can only be created by Logger.
-     * @param prefix
+     * Creates the sink with the given logger and prefix.
      * @param logger
+     * @param prefix
      */
     LogSink(ILogger *logger, LogSegment prefix);
 
     /**
-     * Defines an explicit copy-constructor.
+     * Defines an explicit thread-safe copy-constructor.
      * @param copy
      */
     LogSink(const LogSink &copy);
@@ -38,7 +39,7 @@ class LogSink : public ILogSink
     bool pushLog(LogMessage msg) override;
 
     /**
-     * Logs a message with a DEBUG indication.
+     * Logs a message with a DEBUG indication if debug logging is enabled on the logger.
      * @param msg
      */
     void logDebug(LogMessage msg) override;
@@ -62,13 +63,13 @@ class LogSink : public ILogSink
     void logWarn(LogMessage msg) override;
 
     /**
-     * Sets the logger for this class.
+     * Sets the logger for this sink.
      * @param logger
      */
     void setLogger(class ILogger *logger);
 
   private:
-    std::mutex m_mutex; // Make this class thread-safe by default.
+    mutable std::mutex m_mutex; // Strict leaf lock protecting m_logger and m_prefix.
 };
 
 #endif // EZLOGGER_LOGSINK_H

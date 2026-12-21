@@ -118,13 +118,20 @@ class LogSegment
     explicit LogSegment(const std::string &text);
 
     /**
+     * Creates the object with the given C-string text (not parsed as a format string).
+     * @param text
+     */
+    explicit LogSegment(const char *text);
+
+    /**
      * Creates the object from the given format (uses std::format).
-     * @tparam FmtString
      * @tparam Args
      * @param fmt
      * @param args
      */
-    template <typename... Args> explicit inline LogSegment(const char *fmt, Args &&...args)
+    template <typename... Args>
+        requires(sizeof...(Args) > 0)
+    explicit inline LogSegment(const char *fmt, Args &&...args)
     {
         m_text = std::vformat(fmt, std::make_format_args(args...));
     }
@@ -132,13 +139,13 @@ class LogSegment
     /**
      * Destroys the object.
      */
-    ~LogSegment();
+    ~LogSegment() = default;
 
     /**
      * Returns true if there is text in this segment.
      * @return bool
      */
-    [[nodiscard]] bool isInitialized();
+    [[nodiscard]] bool isInitialized() const;
 
     /**
      * Appends the colors to the internal color vector.

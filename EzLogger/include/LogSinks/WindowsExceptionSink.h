@@ -3,6 +3,7 @@
 
 #include "EzLibCommon.h"
 #include "ExceptionSink.h"
+#include <atomic>
 
 #ifdef EZLIB_WORKING_WINDOWS
 
@@ -17,12 +18,12 @@ class WindowsExceptionSink : public ExceptionSink
     WindowsExceptionSink(ILogger *logger, const LogSegment &prefix);
 
     /**
-     * Destroys the obj.
+     * Destroys the object and detaches VEH/UEF handlers if attached.
      */
     ~WindowsExceptionSink() override;
 
     /**
-     * Attaches a signal a VEH and an UEF to log exceptions. Linked to the current PROCESS.
+     * Attaches a VEH and an UEF to log exceptions for the current PROCESS.
      */
     void attachWindowsLogger();
 
@@ -40,9 +41,10 @@ class WindowsExceptionSink : public ExceptionSink
     static LONG InternalExceptionLogger(EXCEPTION_POINTERS *ex);
 
   private:
-    static LogSink *m_internalExceptionLoggerSink;
-    void *m_previousUefHandler;
-    void *m_vehHandler;
+    static std::atomic<LogSink *> m_internalExceptionLoggerSink;
+    void *m_previousUefHandler{nullptr};
+    void *m_vehHandler{nullptr};
+    bool m_attachedWindowsHandler{false};
 };
 
 #endif

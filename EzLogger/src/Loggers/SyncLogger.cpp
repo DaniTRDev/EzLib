@@ -12,5 +12,5 @@ std::unique_ptr<class AsyncLogger> SyncLogger::switchToAsync()
     std::unique_ptr<class AsyncLogger> async = std::make_unique<class AsyncLogger>();
     swap(async.get()); // Copy all information to async and clear this.
 
-    return std::move(async);
+    return async;
 }

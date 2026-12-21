@@ -1,40 +1,57 @@
 #include "OutLogBuffers/ConsoleOutLogBuffer.h"
 
 ConsoleOutLogBuffer::ConsoleOutLogBuffer(std::string_view consoleTitle)
-    : m_didConsoleExist(false), m_originalConsoleMode(0), m_originalConsoleOutput(0), m_consoleHandle(-1),
-      m_internalBuffer(nullptr), m_consoleTitle(consoleTitle)
+    : m_didConsoleExist(false), m_consoleConfigured(false), m_originalConsoleMode(0), m_originalConsoleOutput(0),
+      m_consoleHandle(static_cast<uint64_t>(-1)), m_internalBuffer(nullptr), m_consoleTitle(consoleTitle)
 {
 }
 
 ConsoleOutLogBuffer::~ConsoleOutLogBuffer()
 {
-    bool ret = close(); // compiler happy (remove nodiscard warning). Will be optimized.
+    (void)close();
     m_didConsoleExist = false;
+    m_consoleConfigured = false;
     m_originalConsoleMode = 0;
     m_originalConsoleOutput = 0;
-    m_consoleHandle = uint64_t(-1);
+    m_consoleHandle = static_cast<uint64_t>(-1);
 }
 
 bool ConsoleOutLogBuffer::close()
 {
-#ifdef EZLIB_WORKING_WINDOWS
-    SetConsoleMode(HANDLE(m_consoleHandle), m_originalConsoleMode);
-    SetConsoleOutputCP(m_originalConsoleOutput);
-    SetConsoleTitleA(m_originalConsoleTitle);
+    bool result = true;
 
-    if (!m_didConsoleExist)
-        return FreeConsole(); // Console did not exist before buffer tried opening it.
+#ifdef EZLIB_WORKING_WINDOWS
+    if (m_consoleConfigured)
+    {
+        if (m_consoleHandle != static_cast<uint64_t>(-1))
+            SetConsoleMode(HANDLE(m_consoleHandle), m_originalConsoleMode);
+
+        if (m_originalConsoleOutput != 0)
+            SetConsoleOutputCP(m_originalConsoleOutput);
+
+        if (m_originalConsoleTitle[0] != '\0')
+            SetConsoleTitleA(m_originalConsoleTitle);
+
+        if (!m_didConsoleExist)
+            result = FreeConsole() != 0;
+
+        m_consoleConfigured = false;
+        m_didConsoleExist = false;
+    }
 #endif
 
     if (m_outBuffer.is_open())
         m_outBuffer.close();
 
     m_internalBuffer = nullptr;
-    return true;
+    return result;
 }
 
 bool ConsoleOutLogBuffer::open()
 {
+    if (opened())
+        return true;
+
 #if defined(EZLIB_WORKING_WINDOWS) && !defined(EZLIB_DEBUG)
     // Use ATTACH_PARENT_PROCESS to attach to the console that launched the app
     if (m_didConsoleExist = AttachConsole(ATTACH_PARENT_PROCESS); !m_didConsoleExist)
@@ -42,6 +59,7 @@ bool ConsoleOutLogBuffer::open()
         AllocConsole();
     }
 
+    m_consoleConfigured = true;
     m_consoleHandle = uint64_t(GetStdHandle(STD_OUTPUT_HANDLE));
 
     if (HANDLE(m_consoleHandle) == INVALID_HANDLE_VALUE)
@@ -61,7 +79,7 @@ bool ConsoleOutLogBuffer::open()
     SetConsoleOutputCP(CP_UTF8);
 
     // Only attempt to set the title if it isn't empty, so we don't accidentally fail.
-    if (!m_consoleTitle.empty() && !SetConsoleTitleA(m_consoleTitle.data()))
+    if (!m_consoleTitle.empty() && !SetConsoleTitleA(m_consoleTitle.c_str()))
     {
         close();
         return false;
@@ -72,19 +90,16 @@ bool ConsoleOutLogBuffer::open()
     freopen_s(&fp, "CONOUT$", "w", stderr);
     freopen_s(&fp, "CONIN$", "r", stdin);
 
-    // FIX 3: Clear the error state flags of the C++ standard streams!
+    // Clear the error state flags of the C++ standard streams.
     std::cout.clear();
     std::cerr.clear();
     std::cin.clear();
 
-#endif
-
-#ifdef EZLIB_DEBUG
-    // If we are in debug mode, we must redirect cout directly.
-    m_internalBuffer = std::cout.rdbuf();
-#else
     m_outBuffer.open("CONOUT$", std::ios_base::out | std::ios_base::app);
-    m_internalBuffer = m_outBuffer.rdbuf(); // Tell our internal buffer to use cout's.
+    m_internalBuffer = m_outBuffer.rdbuf();
+#else
+    // Debug builds and non-Windows platforms write through std::cout's stream buffer.
+    m_internalBuffer = std::cout.rdbuf();
 #endif
 
     if (!m_internalBuffer)
@@ -98,7 +113,7 @@ bool ConsoleOutLogBuffer::open()
 
 bool ConsoleOutLogBuffer::opened() const
 {
-    return m_internalBuffer;
+    return m_internalBuffer != nullptr;
 }
 
 bool ConsoleOutLogBuffer::write(const LogMessage &message)
